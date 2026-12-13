@@ -69,7 +69,7 @@ Each node uses a Pydantic result model with extra fields forbidden. Prompts trea
 Browser order lookup → FastAPI validates order and complaint → complaint service gets order/item context → LangGraph specialists run through configured LLM adapter → service creates ticket and created event in one transaction → JSON receipt or SSE result reaches browser.
 
 #### Voice
-Browser order lookup → API validates order, MIME type and <=20 MiB audio → Gladia upload and pre-recorded job → poll transcript with Urdu/English code switching → same graph and ticket service as text → receipt. Detected languages are passed into service but not persisted.
+Browser order lookup → API validates order, MIME type and <=4 MiB audio → Gladia upload and pre-recorded job → poll transcript with Urdu/English code switching → same graph and ticket service as text → receipt. Detected languages are passed into service but not persisted.
 
 #### Support
 Support login verifies Argon2 password and issues JWT → requests reload active user from database → queue/detail scope is checked → status/assignee update locks ticket row → change and event commit together → customer sees latest status on next lookup.
@@ -107,7 +107,7 @@ Statuses: new, under_review, in_progress, waiting_for_customer, resolved, closed
 ### 9. Reliability and limits
 - Provider fallback is sequential; first valid structured result stops fallback for that node.
 - Provider call has 120-second asyncio deadline and HTTP timeout 45 seconds; automatic HTTP retries are disabled.
-- Whole graph has a 600-second timeout. Multiple nodes and fallback attempts can make end-to-end time long.
+- Graph analysis has a 600-second internal timeout, but each complaint API request is capped at 270 seconds to fit Vercel Hobby's 300-second function maximum. Multiple nodes and fallback attempts can still reach that request cap.
 - Gladia polling interval is two seconds, maximum 150 seconds, with explicit HTTP client timeouts.
 - Gladia job deletion is attempted in finally; cleanup failure is logged.
 - External-provider or graph failure should not create a ticket receipt.
@@ -121,14 +121,17 @@ Limitations: order number is guessable and is weak identity verification; no API
 
 ### 11. Deployment topology
 ~~~text
-Internet → Vercel/Node host: Next.js over HTTPS
-Internet → Python ASGI host: FastAPI over HTTPS
-                         ├→ managed PostgreSQL (private/TLS)
-                         ├→ Gladia outbound HTTPS
-                         ├→ configured LLM provider(s)
-                         └→ optional Langfuse
+Customer browser/PWA ──→ Vercel project (frontend/, Next.js)
+Support browser ───────→ Vercel project (frontend/, Next.js)
+                                  │ HTTPS API requests
+                                  ▼
+                         Vercel project (backend/, FastAPI)
+                           ├──→ Neon Free PostgreSQL (pooled TLS URL)
+                           ├──→ Gladia API (voice transcription)
+                           ├──→ configured LLM providers
+                           └──→ optional Langfuse tracing
 ~~~
-Frontend receives NEXT_PUBLIC_API_BASE_URL only. Backend environment holds database URL, provider credentials/models/order, Gladia settings, JWT secret/expiry, CORS origins, support seed values and optional Langfuse settings. FastAPI runs separately from Vercel. Local commands: backend uses uv run fastapi dev --port 8001; frontend uses npm run dev.
+Both Vercel projects connect to the same GitHub repository with different root directories. Frontend environment contains NEXT_PUBLIC_API_BASE_URL. Backend environment contains DATABASE_URL, provider credentials/models/order, Gladia settings, JWT secret/expiry, CORS origins, support seed values and optional Langfuse settings. Keep secrets in Vercel Environment Variables, never in GitHub. Local commands: backend uses uv run fastapi dev --port 8001; frontend uses npm run dev.
 
 ### 12. Decisions and future boundary
 | Decision | Benefit | Cost/limitation |

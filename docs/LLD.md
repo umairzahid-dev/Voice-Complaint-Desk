@@ -94,7 +94,7 @@ POST /api/complaints/text/progress uses same schema but order lookup happens ins
 
 #### Voice request
 Multipart order_number (4–40 chars) plus audio UploadFile.
-Allowed MIME: audio/webm, audio/ogg, audio/wav, audio/x-wav, audio/mpeg, audio/mp4, audio/x-m4a, video/mp4. Maximum 20 MiB. API reads at most limit + 1 byte, rejects empty with 400, unsupported type with 415 and oversize with 413.
+Allowed MIME: audio/webm, audio/ogg, audio/wav, audio/x-wav, audio/mpeg, audio/mp4, audio/x-m4a, video/mp4. Maximum 4 MiB. API reads at most limit + 1 byte, rejects empty with 400, unsupported type with 415 and oversize with 413.
 
 POST /api/complaints/voice resolves order first, then checks MIME and size, calls Gladia, processes transcript and closes UploadFile in finally.
 POST /api/complaints/voice/progress checks MIME/size and reads/closes upload before starting stream; order lookup runs inside its pipeline. Both paths ensure Gladia is not invoked until order lookup succeeds.
@@ -159,7 +159,7 @@ For each agent invocation:
 5. If failure is eligible, log sanitized provider, agent, duration and error label, then try next provider.
 6. If no provider succeeds, raise LLMProviderError with attempt labels.
 
-Fallback-eligible failures: connection/API/async timeout, JSON decode, Pydantic validation, ValueError and selected HTTP status codes 400, 401, 402, 403, 408, 409, 429, 500, 502, 503, 504. Other exceptions stop the chain. Graph has an overall 600-second timeout. Provider order is sequential, so fallback increases latency.
+Fallback-eligible failures: connection/API/async timeout, JSON decode, Pydantic validation, ValueError and selected HTTP status codes 400, 401, 402, 403, 408, 409, 429, 500, 502, 503, 504. Other exceptions stop the chain. Graph has an internal 600-second timeout, while complaint routes enforce an overall 270-second processing cap for Vercel Hobby (300-second function maximum). Provider order is sequential, so fallback increases latency.
 
 Optional Langfuse root observation is complaint-analysis. Each model attempt creates agent.<name> observation with provider/model/attempt metadata. Inputs/outputs are intentionally null or outcome-level metadata; errors use safe labels. The Langfuse client flushes during shutdown.
 
@@ -234,7 +234,7 @@ Customer Help performs order lookup then enables text/voice submission and displ
 - Support seed explicitly creates two agent accounts from environment values and hashes passwords.
 - Startup does not automatically execute either seed script.
 - No Alembic migrations, queue/job persistence, submission idempotency, API rate limiting, OTP/ownership proof, persisted detected-language field or dedicated supervisor UI currently exist.
-- Support token localStorage and order-number verification are convenience choices; security review is required before public real-data use.
+- Deploy the same GitHub repository as two Vercel projects with Root Directories frontend/ and backend/. backend/vercel.json sets FastAPI maxDuration to 300 seconds. Use Neon Free PostgreSQL with its pooled connection URL in DATABASE_URL. Support token localStorage and order-number verification are convenience choices; security review is required before public real-data use.
 
 ## Appendix A — LangGraph Complaint Workflow
 

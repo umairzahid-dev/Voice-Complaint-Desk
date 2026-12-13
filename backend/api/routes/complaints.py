@@ -18,7 +18,11 @@ from services.llm import LLMProviderError
 
 
 router = APIRouter(prefix="/api/complaints", tags=["complaints"])
-MAX_AUDIO_BYTES = 20 * 1024 * 1024
+# Keep audio below Vercel Hobby's default function request-body limit (4.5 MB),
+# allowing room for multipart/form-data framing.
+MAX_AUDIO_BYTES = 4 * 1024 * 1024
+# Vercel Hobby functions have a 300-second maximum; keep processing under that cap.
+MAX_PROCESSING_SECONDS = 270
 ALLOWED_AUDIO_TYPES = {
     "audio/webm",
     "audio/ogg",
@@ -36,6 +40,11 @@ def _raise_processing_error(exc: Exception) -> None:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if isinstance(exc, (LLMProviderError, GladiaError)):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if isinstance(exc, TimeoutError):
+        raise HTTPException(
+            status_code=503,
+            detail="Complaint processing exceeded the deployment time limit. Please try again.",
+        ) from exc
     raise exc
 
 
@@ -45,14 +54,15 @@ async def submit_text_complaint(
     session: Session = Depends(get_session),
 ) -> ComplaintTicketResponse:
     try:
-        order_snapshot = find_order_snapshot(session, request.order_number)
-        return await process_complaint_to_ticket(
-            session,
-            order_snapshot=order_snapshot,
-            source="text",
-            original_text=request.complaint_text,
-        )
-    except (OrderNotFoundError, LLMProviderError) as exc:
+        async with asyncio.timeout(MAX_PROCESSING_SECONDS):
+            order_snapshot = find_order_snapshot(session, request.order_number)
+            return await process_complaint_to_ticket(
+                session,
+                order_snapshot=order_snapshot,
+                source="text",
+                original_text=request.complaint_text,
+            )
+    except (OrderNotFoundError, LLMProviderError, TimeoutError) as exc:
         _raise_processing_error(exc)
 
 
@@ -63,48 +73,43 @@ async def submit_voice_complaint(
     session: Session = Depends(get_session),
 ) -> ComplaintTicketResponse:
     try:
-        # Check the order before spending transcription credits.
-        order_snapshot = find_order_snapshot(session, order_number)
-    except OrderNotFoundError as exc:
-        _raise_processing_error(exc)
+        async with asyncio.timeout(MAX_PROCESSING_SECONDS):
+            # Check the order before spending transcription credits.
+            order_snapshot = find_order_snapshot(session, order_number)
 
-    media_type = (audio.content_type or "").split(";", maxsplit=1)[0].lower()
-    if media_type not in ALLOWED_AUDIO_TYPES:
-        raise HTTPException(
-            status_code=415,
-            detail="Unsupported audio format. Upload WAV, MP3, M4A, OGG, or WebM audio.",
-        )
+            media_type = (audio.content_type or "").split(";", maxsplit=1)[0].lower()
+            if media_type not in ALLOWED_AUDIO_TYPES:
+                raise HTTPException(
+                    status_code=415,
+                    detail="Unsupported audio format. Upload WAV, MP3, M4A, OGG, or WebM audio.",
+                )
 
-    audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
-    if not audio_bytes:
-        raise HTTPException(status_code=400, detail="The audio file is empty.")
-    if len(audio_bytes) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="Audio files must be 20 MB or smaller.")
+            audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
+            if not audio_bytes:
+                raise HTTPException(status_code=400, detail="The audio file is empty.")
+            if len(audio_bytes) > MAX_AUDIO_BYTES:
+                raise HTTPException(status_code=413, detail="Audio files must be 4 MB or smaller.")
 
-    try:
-        transcript, languages = await transcribe_urdu_english(
-            filename=audio.filename or "complaint-audio",
-            content_type=media_type,
-            audio_bytes=audio_bytes,
-        )
-        return await process_complaint_to_ticket(
-            session,
-            order_snapshot=order_snapshot,
-            source="voice",
-            original_text=transcript,
-            transcription_languages=languages,
-        )
-    except (GladiaError, LLMProviderError) as exc:
+            transcript, languages = await transcribe_urdu_english(
+                filename=audio.filename or "complaint-audio",
+                content_type=media_type,
+                audio_bytes=audio_bytes,
+            )
+            return await process_complaint_to_ticket(
+                session,
+                order_snapshot=order_snapshot,
+                source="voice",
+                original_text=transcript,
+                transcription_languages=languages,
+            )
+    except (OrderNotFoundError, GladiaError, LLMProviderError, TimeoutError) as exc:
         _raise_processing_error(exc)
     finally:
         await audio.close()
 
 
-
 def _sse(message: dict) -> str:
     return "data: " + json.dumps(message, default=lambda value: value.isoformat()) + "\n\n"
-
-
 
 
 async def _stream_pipeline(
@@ -124,34 +129,49 @@ async def _stream_pipeline(
 
     async def run() -> None:
         try:
-            report("verifying_order")
-            order_snapshot = find_order_snapshot(session, order_number)
-            original_text = complaint_text or ""
-            languages: list[str] | None = None
-            if source == "voice":
-                report("transcribing")
-                original_text, languages = await transcribe_urdu_english(
-                    filename=audio_filename or "complaint-audio",
-                    content_type=audio_content_type or "application/octet-stream",
-                    audio_bytes=audio_bytes or b"",
+            async with asyncio.timeout(MAX_PROCESSING_SECONDS):
+                report("verifying_order")
+                order_snapshot = find_order_snapshot(session, order_number)
+                original_text = complaint_text or ""
+                languages: list[str] | None = None
+                if source == "voice":
+                    report("transcribing")
+                    original_text, languages = await transcribe_urdu_english(
+                        filename=audio_filename or "complaint-audio",
+                        content_type=audio_content_type or "application/octet-stream",
+                        audio_bytes=audio_bytes or b"",
+                    )
+                report("analyzing")
+                receipt = await process_complaint_to_ticket(
+                    session,
+                    order_snapshot=order_snapshot,
+                    source=source,
+                    original_text=original_text,
+                    transcription_languages=languages,
+                    on_stage=report,
                 )
-            report("analyzing")
-            receipt = await process_complaint_to_ticket(
-                session,
-                order_snapshot=order_snapshot,
-                source=source,
-                original_text=original_text,
-                transcription_languages=languages,
-                on_stage=report,
-            )
-            report("ticket_created")
-            queue.put_nowait({"type": "result", "ticket": receipt.model_dump(mode="json")})
+                report("ticket_created")
+                queue.put_nowait(
+                    {"type": "result", "ticket": receipt.model_dump(mode="json")}
+                )
         except OrderNotFoundError as exc:
             queue.put_nowait({"type": "error", "message": str(exc)})
         except (GladiaError, LLMProviderError) as exc:
             queue.put_nowait({"type": "error", "message": str(exc)})
+        except TimeoutError:
+            queue.put_nowait(
+                {
+                    "type": "error",
+                    "message": "Complaint processing exceeded the deployment time limit. Please try again.",
+                }
+            )
         except Exception:
-            queue.put_nowait({"type": "error", "message": "We could not finish creating your ticket. Please try again."})
+            queue.put_nowait(
+                {
+                    "type": "error",
+                    "message": "We could not finish creating your ticket. Please try again.",
+                }
+            )
         finally:
             queue.put_nowait(None)
 
@@ -195,6 +215,7 @@ async def submit_voice_complaint_with_progress(
 ) -> StreamingResponse:
     media_type = (audio.content_type or "").split(";", maxsplit=1)[0].lower()
     if media_type not in ALLOWED_AUDIO_TYPES:
+        await audio.close()
         raise HTTPException(
             status_code=415,
             detail="Unsupported audio format. Upload WAV, MP3, M4A, OGG, or WebM audio.",
@@ -204,7 +225,7 @@ async def submit_voice_complaint_with_progress(
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="The audio file is empty.")
     if len(audio_bytes) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="Audio files must be 20 MB or smaller.")
+        raise HTTPException(status_code=413, detail="Audio files must be 4 MB or smaller.")
     return await _stream_pipeline(
         session,
         order_number=order_number,

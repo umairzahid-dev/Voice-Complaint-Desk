@@ -28,7 +28,7 @@ Responsive, accessible forms; input bounds; Argon2 password hashes; JWT-protecte
 Order-number-only verification is guessable and not adequate for real public customer data. Free provider quotas and catalogs can change. PWA does not queue complaints offline. Startup SQLModel create_all creates missing tables but does not migrate existing schema. Provider fallback may increase latency.
 
 ## Deployment
-Next.js on Vercel or Node host; FastAPI on a separate Python ASGI host; managed PostgreSQL restricted to the API; HTTPS, CORS allowlist, secure secrets, persistent JWT secret and backups.
+Deploy the GitHub monorepo as two Vercel projects (frontend/ and backend/); run FastAPI as a Python Function; use Neon Free PostgreSQL through a pooled TLS connection restricted to the API; configure HTTPS, CORS allowlist, secure secrets, persistent JWT secret and backups. The free-tier build caps audio at 4 MiB and complaint processing at 270 seconds to fit Vercel Hobby limits.
 
 ## Acceptance
 Valid seeded order can submit either text or supported voice and receive a ticket; invalid order is rejected before AI/transcription; ticket/order pair protects status lookup; support changes are recorded and visible to customer; structured output failures do not create partial tickets.

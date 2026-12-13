@@ -274,16 +274,17 @@ Open http://localhost:3000. frontend/.env.local should point NEXT_PUBLIC_API_BAS
 
 Available frontend scripts: npm run dev, npm run build, npm run start and npm run lint.
 
-## Deployment
+## Deployment through GitHub and Vercel
 
-- Deploy frontend/ as a Next.js project on Vercel; set the project root directory to frontend.
-- Deploy backend/ separately to a Python ASGI hosting service.
-- Use managed PostgreSQL reachable from the backend.
-- Set NEXT_PUBLIC_API_BASE_URL to the deployed HTTPS API URL.
-- Set backend FRONTEND_ORIGINS to the deployed frontend origin.
-- Configure secrets in each hosting provider's environment settings; never commit real .env files.
+The repository can be connected to Vercel as two projects:
 
-The frontend alone does not provide live complaint processing: the FastAPI backend, PostgreSQL, and required provider configuration must also be available.
+1. Import the GitHub repository and set the frontend project Root Directory to frontend/.
+2. Import the same repository again and set the backend project Root Directory to backend/. Vercel detects the FastAPI app from backend/main.py; backend/vercel.json caps the function at 300 seconds.
+3. Create a Neon Free PostgreSQL project. Use its pooled connection string for the serverless backend and set it as DATABASE_URL in the backend Vercel project. The application expects the SQLAlchemy URL scheme postgresql+psycopg://.
+4. Set NEXT_PUBLIC_API_BASE_URL in the frontend Vercel project to the backend deployment URL.
+5. Set FRONTEND_ORIGINS in the backend Vercel project to the frontend deployment origin. Add the remaining backend settings/secrets in Vercel Environment Variables, never in GitHub.
+
+Free-tier deployment limits are reflected in the app: audio uploads are limited to 4 MiB and complaint processing has a 270-second application timeout within Vercel Hobby's 300-second function limit. Neon Free can scale its database compute to zero after idle time, so the first database-backed request after a pause may be slower. Free-plan quotas and provider credits are limited and may change.
 
 ## Security and current limitations
 

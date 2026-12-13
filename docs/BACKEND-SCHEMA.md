@@ -34,7 +34,7 @@ Source: text, voice.
 Complaint flow resolves order first; voice validates order/type/size before Gladia. Ticket and created event share a transaction. Public status lookup requires matching ticket and order number. Ticket changes use row locking and add history. Agents see unassigned and their own tickets; agents can self-assign. Role scope is enforced in support services.
 
 ## Inputs
-Text order number is 4–40 characters and complaint text 5–5000; order number is trimmed/uppercased and blank text rejected. Voice is multipart with supported audio MIME types (WebM, Ogg, WAV, MPEG, MP4, M4A variants) and maximum 20 MB.
+Text order number is 4–40 characters and complaint text 5–5000; order number is trimmed/uppercased and blank text rejected. Voice is multipart with supported audio MIME types (WebM, Ogg, WAV, MPEG, MP4, M4A variants) and maximum 4 MiB.
 
 ## API summary
 GET /api/orders/{order_number}/lookup; POST /api/complaints/text and /voice; corresponding /progress routes stream SSE; GET /api/complaints/tickets/{ticket_number}/status?order_number=...; support login/me; support ticket queue/detail/PATCH; workers listing. Exact response fields live in backend schemas.
