@@ -4,9 +4,8 @@ A customer sends an apparel-order complaint by text or Urdu/English voice note. 
 
 ## Repository
 
-- **GitHub:** https://github.com/umairzahid-dev/Voice-Complaint-Desk
-- **Frontend:** Next.js app in frontend/
-- **Backend API:** FastAPI app in backend/ (local docs at http://127.0.0.1:8001/docs)
+- **Frontend Live Link:** https://voice-complaint-desk.vercel.app/
+- **Backend API Live Link:** https://voice-complaint-desk-backend.vercel.app/docs
 - **Database:** PostgreSQL
 
 The frontend can be deployed to Vercel. Live complaint processing also requires the FastAPI backend and PostgreSQL to be deployed and configured.
