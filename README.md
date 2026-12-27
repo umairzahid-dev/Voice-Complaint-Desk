@@ -1,8 +1,10 @@
 # Voice Complaint Desk
 
-A customer sends an apparel-order complaint by text or Urdu/English voice note. The system verifies the order, transcribes voice when needed, analyzes the complaint through a supervisor-led LangGraph workflow and creates a structured ticket for human support. Customers receive the ticket number and can check its status; support workers use a separate console to manage tickets.
+Voice Complaint Desk is a complaint intake and ticketing system for an apparel store. Customers can submit a complaint by text or Urdu/English voice note. The system checks the order, transcribes voice complaints when needed, analyzes the complaint through a supervisor-led LangGraph workflow, and creates a structured ticket for human support.
 
-## Repository
+Customers receive a ticket number and can check its status. Support workers use a separate, protected console to review and manage tickets.
+
+## Live Links
 
 - **Frontend Live Link:** https://voice-complaint-desk.vercel.app/
 - **Backend API Live Link:** https://voice-complaint-desk-backend.vercel.app/docs
@@ -19,6 +21,40 @@ The frontend can be deployed to Vercel. Live complaint processing also requires 
 - Helping support staff review and update tickets without having to listen to every voice note.
 
 The apparel storefront and orders use fictional data. Checkout, payments and live commerce-platform integration are not implemented. AI processing runs when a complaint is submitted; browsing the storefront or looking up an order does not call the transcription or LLM providers.
+
+## Try the Deployed Project
+
+### Check the deployment without using AI provider credits
+
+These checks do not submit a complaint or call Gladia, Groq, or OpenRouter.
+
+1. Open the [API documentation](https://voice-complaint-desk-backend.vercel.app/docs) and confirm the Swagger page loads.
+2. Open the API health endpoint: https://voice-complaint-desk-backend.vercel.app/health
+3. Open the database health endpoint: https://voice-complaint-desk-backend.vercel.app/health/database
+4. In Swagger, expand **GET /api/orders/{order_number}/lookup**, select **Try it out**, enter `VCD-ORD-1001`, and select **Execute**. The API should return the sample order and its items.
+
+The seeded sample orders are `VCD-ORD-1001` through `VCD-ORD-1006`.
+
+
+### Try submitting a complaint
+
+1. Open the storefront and select **Help**.
+2. Enter one of these sample order numbers: `VCD-ORD-1001`, `VCD-ORD-1002`, `VCD-ORD-1003`, `VCD-ORD-1004`, `VCD-ORD-1005`, or `VCD-ORD-1006`.
+3. After the order is found, submit a complaint by text or voice.
+4. Follow the processing stages shown on the page. For a voice complaint, the system transcribes the recording; then the complaint analysis workflow prepares the ticket.
+5. When processing finishes, note the ticket number shown to the customer.
+6. Open the ticket status page and enter the ticket number and the same order number to view its current status.
+
+**Provider usage:** submitting a text complaint calls a configured LLM provider. Submitting a voice complaint calls Gladia for transcription and then an LLM provider. These actions may use provider quota or credits. Use the health and order lookup steps above if you only want to check that the deployment and database are reachable.
+
+### View the Support Workflow
+
+1. Open the support login page.
+2. Sign in with the dedicated showcase support account.
+3. Open a ticket to inspect its complaint summary, order details, priority, and event history.
+4. Change the ticket status or assignment and save. The customer can then see the updated status on the ticket status page.
+
+The showcase account should only be used with this project’s fictional data. Its login details should be provided separately or added here only after creating a dedicated account for public review. Do not publish a real support account password or any API keys.
 
 ## Why it is built this way
 
